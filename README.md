@@ -139,17 +139,6 @@ Integration requires:
 
 Detailed integration documentation will be made available as development progresses.
 
-## Development roadmap
-
-- [x] v0.1 — Initial Mobitec display implementation
-- [x] v0.2 — Renderer refactoring and resolution independence
-- [ ] v0.3 — Multiple font sets and LED display support
-- [x] v0.4 — UniEDS-specific HOF destination overrides
-- [ ] v0.5 — Expanded formatting commands
-- [x] v0.6 — Custom bitmap loading
-- [ ] v1.0 — Stable public release and documentation
-- [ ] Future — Additional manufacturers and display configurations
-
 Development milestones may be implemented out of numerical order.
 
 ## Project status
