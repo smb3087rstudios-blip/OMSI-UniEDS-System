@@ -1,0 +1,1852 @@
+'##############
+'Universal EDS (UniEDS) v0.4 Alpha 1 (HOF overrides)
+'##############
+
+'Simulates 90s style Full LAWOMatrix Line and Terminus Display (LAWO or Mobitec)
+
+'(c) 17.09.2013 Marcel Kuhnt
+
+'Script Version: 1.0
+'Omsi release: 2.0
+
+'Needs:
+'- Cockpit (Batterietrennschalter)
+'- LAWO
+
+'NrSpecRandom Seed Area:
+'971: Anzahl der Fehlerpixel pro Jahr
+
+
+'Revision History:
+'- Marcel Kuhnt		29.09.2012	Created from scratch
+'- Marcel Kuhnt		17.09.2013	Steckschilder fuer ausgewaehlte Ziele
+'- Marcel Kuhnt		17.09.2013	Seitenschild
+'- Marcel Kuhnt		13.10.2013	Neuer Seitenschildpfad
+'- Marcel Kuhnt		20.12.2013	Bugfix: Steckschild-Init
+'- SMB3087R			27.11.2026		Added support for different width size displays of matrix (115x16, 126x16 and 140x16) (140x16 requires a larger script texture, use 256x32 for \S:0 and 2048x256 for \S:1) (So much wasted space for the 140x16...)
+'- SMB3087R			27.11.2026		Added support for bold fonts (*B command) and specified number (*L command) in terminus string. Also added support for narrow fonts (*NN command) in terminus string.
+'- SMB3087R (with some help from Github Copilot) 		28.11.2026		Added support for right alignment of the line number on the front display (C.L.UniEDS_RightNrAlign) const.
+'- SMB3087R 		28.11.2026		Added support for left and right alignment of the terminus text on both lines (C.L.UniEDS_LeftAlignL1, C.L.UniEDS_RightAlignL1, C.L.UniEDS_LeftAlignL2, C.L.UniEDS_RightAlignL2) consts.
+'- SMB3087R (with some help from Github Copilot)		28.11.2026		Reworked the font selection system to allow for tall fonts (*T command) and short fonts (*S command) in the terminus string. Also added support for numeric fonts (*N command) in the terminus string.
+'- SMB3087R		28.11.2026		Added support for separate side terminus text (*SS command) in the terminus string. This allows for a third and fourth line of text on the display, which can be used for additional information such as the next stop or the current time.
+'------------------------------------------------------------------------------------------
+
+
+' Legacy entry points for existing main scripts.
+{macro:LAWOMatrix_init}
+	(M.L.UniEDS_init)
+{end}
+
+{macro:LAWOMatrix_frame}
+	(M.L.UniEDS_frame)
+{end}
+
+{macro:UniEDS_init}
+	(M.L.UniEDS_SetBitmapPath)
+	(C.L.UniEDS_Width) (C.L.UniEDS_Height) * (S.L.UniEDS_Area)
+	-1 (S.L.UniEDS_RefreshCursor) (S.L.UniEDS_TerminusIndex_Last)
+	0 (S.L.UniEDS_PageTimer)
+	-1 (S.L.UniEDS_PageIndex)
+	-1 (S.L.UniEDS_SourceIndexLast)
+	-1 (S.L.UniEDS_DisplayBaseCode)
+	(L.S.Year) (C.L.UniEDS_Baujahr) - 0.01 max (C.L.UniEDS_Fehlerpixel_pro_Jahr) * 971 (M.V.NrSpecRandom) 1 + * (S.L.UniEDS_Fehlerpixel)
+
+	-1 (S.L.UniEDS_steckschild_Termindex)
+	0 (S.L.UniEDS_steckschild_vis)
+{end}
+
+
+'*******************************************
+' Trigger f�r Seitenschild
+
+{trigger:UniEDS_seitenschildklemme_drag}
+	(L.S.mouse_y) -300 / (L.L.UniEDS_seitenschildklemme) + (S.L.UniEDS_seitenschildklemme) s0
+	l0 0 <
+	{if}
+		0 (S.L.UniEDS_seitenschildklemme)
+	{endif}
+	l0 0.7 >
+	{if}
+		(L.L.UniEDS_seitenschild_refresh) 0 =
+		{if}
+			1 (S.L.UniEDS_seitenschild_refresh)
+			(T.L.ev_fahrertuer_auf)
+			(L.$.UniEDS_Seitenschild) "" $=
+			{if}
+				1 (S.L.UniEDS_refresh_seitenschild)
+			{else}
+				"" (S.$.UniEDS_Seitenschild)
+			{endif}
+		{endif}
+	{endif}
+	l0 1 >
+	{if}
+		1 (S.L.UniEDS_seitenschildklemme)
+	{endif}
+{end}
+
+{trigger:UniEDS_seitenschildklemme_off}
+	(L.L.UniEDS_seitenschildklemme)
+	0.3 >
+	{if}
+		(T.L.ev_fahrertuer_zu)
+	{endif}
+	0 (S.L.UniEDS_seitenschildklemme)
+	(S.L.UniEDS_seitenschild_refresh)
+{end}
+
+'*******************************************
+' Trigger f�r Steckschild
+
+{trigger:UniEDS_change_steckschild}
+	(L.L.UniEDS_steckschild_index) 1 + (S.L.UniEDS_steckschild_index)
+	1000 + (M.V.GetTerminusIndex) (S.L.UniEDS_steckschild_Termindex)
+
+	(M.L.UniEDS_setsteckschild)
+	(M.L.UniEDS_refreshIntIndex)
+{end}
+
+{macro:UniEDS_setsteckschild}
+	(L.L.UniEDS_steckschild_Termindex) s0
+	0 >= 
+	{if}
+		l0 6 (M.V.GetTerminusString) (S.$.UniEDS_SchildFrnt)
+		1 $SetLengthL $StrToFloat 1 max (S.L.UniEDS_steckschild_vis)
+		"..\..\Anzeigen\SteckSchilder\" (L.$.UniEDS_SchildFrnt) $+ (S.$.UniEDS_SchildFrnt)
+	{else}
+		0 (S.L.UniEDS_steckschild_index) (S.L.UniEDS_steckschild_vis)
+		""  (S.$.UniEDS_SchildFrnt)
+	{endif}
+{end}
+
+
+{macro:UniEDS_frame}
+	(M.L.UniEDS_ReadIBISController)
+
+'******************************+
+'    Terminus-LAWOMatrix
+'******************************+
+	(M.L.UniEDS_LoadFonts)
+
+'Erster Schritt: Linie erstellen:
+
+	(L.L.UniEDS_InputLineComplex) s0 (L.L.UniEDS_Nr_Last) = ! 
+	(L.L.elec_busbar_main) &&
+	{if}
+
+					l0 100 / trunc s1
+					(L.L.UniEDS_InputLineSuffix) s4
+' l0: Originalzahl; l1: erste drei Ziffern; l4: letzte zwei Ziffern
+
+' Falls gleich 0, dann gar nix:
+					l1 0 =
+					{if}
+						""
+					{else}
+' Sonst die normale Nummer:
+						l1 trunc $IntToStr
+					{endif}
+
+					(S.$.UniEDS_Nr)
+
+' ===============================================================================
+' Falls jetzt die hinteren beiden Ziffern (l2) etwas Interessantes enthalten:
+' ===============================================================================
+
+					l4 1 =
+					{if}
+						"E" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 2 =
+					{if}
+						"/^\"
+					{endif}
+					l4 3 =
+					{if}
+						"gh "
+					{endif}
+					l4 4 =
+					{if}
+						(L.$.UniEDS_Nr) "N" $+
+					{endif}
+					l4 5 = l4 24 = ||
+					{if}
+						"S" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 6 =
+					{if}
+						"A" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+
+					l4 9 =
+					{if}
+						"E" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 10 =
+					{if}
+						(L.$.UniEDS_Nr) "E" $+
+					{endif}
+					l4 11 =
+					{if}
+						"D" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 12 =
+					{if}
+						"C" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 13 =
+					{if}
+						"B" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 14 =
+					{if}
+						"A" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 15 =
+					{if}
+						"N" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+
+					l4 23 =
+					{if}
+						"S" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+' 24 s.o. bei 5!
+					l4 25 =
+					{if}
+						"U" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 26 =
+					{if}
+						"U" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 27 =
+					{if}
+						"M" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 28 =
+					{if}
+						"M" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 29 =
+					{if}
+						"BVG"
+					{endif}
+					l4 30 =
+					{if}
+						(L.$.UniEDS_Nr) "S" $+
+					{endif}
+					l4 31 =
+					{if}
+						(L.$.UniEDS_Nr) "U" $+
+					{endif}
+					l4 32 =
+					{if}
+						(L.$.UniEDS_Nr) "M" $+
+					{endif}
+					l4 35 =
+					{if}
+						"N" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+					l4 36 =
+					{if}
+						"X" (L.$.UniEDS_Nr) 2 $SetLengthR $+
+					{endif}
+
+					 $RemoveSpaces (S.$.UniEDS_Nr)
+	{endif}
+
+
+'Zweiter Schritt: Ziel erstellen:
+
+	(L.L.UniEDS_InputTerminusIndex) s0
+	(L.L.UniEDS_SourceIndexLast) s1
+	l0 s1 = !
+	{if}
+		0 (S.L.UniEDS_PageTimer)
+		-1 (S.L.UniEDS_DisplayBaseCode) (S.L.UniEDS_PageIndex)
+		l0 0 >=
+		{if}
+			l0 (M.V.GetTerminusCode) s2
+			l2 1000 % s3
+			l3 (S.L.UniEDS_DisplayBaseCode)
+'			Prefer an entire UniEDS page group only when its base exists.
+			l3 40000 + (M.V.GetTerminusIndex) s4
+			l4 0 >=
+			{if}
+				l3 40000 + (S.L.UniEDS_DisplayBaseCode)
+				l4 (S.L.UniEDS_PageIndex)
+			{else}
+				l3 (M.V.GetTerminusIndex) (S.L.UniEDS_PageIndex)
+			{endif}
+		{endif}
+		l0 (S.L.UniEDS_SourceIndexLast)
+	{else}
+		(L.S.TimeGap) (L.L.UniEDS_PageTimer) + (S.L.UniEDS_PageTimer) (C.L.UniEDS_PageDuration) >=
+		(L.L.UniEDS_DisplayBaseCode) 0 >= &&
+		{if}
+			0 (S.L.UniEDS_PageTimer)
+
+			(L.L.UniEDS_PageIndex) 0 >=
+			{if}
+				(L.L.UniEDS_PageIndex) s4
+			{else}
+				l0 s4
+			{endif}
+
+			l4 (M.V.GetTerminusCode) s2
+			(L.L.UniEDS_DisplayBaseCode) s5
+			l2 l5 - 1000 / trunc 0 max s3
+
+			l3 0 =
+			{if}
+				1 s7
+			{else}
+				l3 9 <
+				{if}
+					l3 1 + s7
+				{else}
+					10 s7
+				{endif}
+			{endif}
+
+			-1 s6
+			l7 10 <
+			l7 0 >= &&
+			{if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >=
+				{if}
+					l9 s6
+				{else}
+					l7 1 + s7
+				{endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+			l6 0 >= ! l7 10 < && l7 0 >= && {if}
+				l7 1000 * l5 + s8
+				l8 (M.V.GetTerminusIndex) s9
+				l9 0 >= {if} l9 s6 {else} l7 1 + s7 {endif}
+			{endif}
+
+			l6 0 >=
+			{if}
+				l6 (S.L.UniEDS_PageIndex)
+			{else}
+				l5 (M.V.GetTerminusIndex) s6
+				l6 0 >=
+				{if}
+					l6 (S.L.UniEDS_PageIndex)
+				{else}
+					-1 (S.L.UniEDS_PageIndex)
+				{endif}
+			{endif}
+		{endif}
+	{endif}
+
+	(L.L.UniEDS_PageIndex) 0 >=
+	{if}
+		(L.L.UniEDS_PageIndex)
+	{else}
+		(L.L.UniEDS_InputTerminusIndex)
+	{endif}
+	(S.L.UniEDS_TerminusAct)
+
+' Options are reset from const defaults and HOF overrides on destination changes.
+	
+	
+
+	(L.L.UniEDS_TerminusAct) s0 (L.L.UniEDS_TerminusIndex_Last) s1 = !
+	(L.L.elec_busbar_main) &&
+	{if}
+		(C.L.UniEDS_showSideNr) (S.L.UniEDS_use_displaySideNr)
+		(C.L.UniEDS_seperateSide) (S.L.UniEDS_use_seperateSide)
+		(M.L.UniEDS_SetOptions)
+		(L.L.UniEDS_TerminusAct) s0
+		l0 1 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_TerminusL1)
+		l0 2 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_TerminusL2)
+		(L.L.UniEDS_use_seperateSide) 1 =
+		{if}
+			l0 3 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_TerminusL3)
+			l0 4 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_TerminusL4)
+			(L.$.UniEDS_TerminusL3) "" $=
+			{if}
+				(L.$.UniEDS_TerminusL4) (S.$.UniEDS_TerminusL3)
+				"" (S.$.UniEDS_TerminusL4)
+			{endif}
+		{endif}
+
+'Wenn nur die untere Zeile beschrieben ist, dann diese nach oben und untere leeren:
+		(L.$.UniEDS_TerminusL1) "" $=
+		{if}
+			(L.$.UniEDS_TerminusL2) (S.$.UniEDS_TerminusL1)
+			"" (S.$.UniEDS_TerminusL2)
+		{endif}
+
+'Process the terminus yes
+	0 (S.L.UniEDS_CmdCount) (S.L.UniEDS_use_narrowNumberFonts) (S.L.UniEDS_use_boldNumberFonts) (S.L.UniEDS_use_specifiedNr) (S.L.UniEDS_use_textLeftAlignL1) (S.L.UniEDS_use_textLeftAlignL2) (S.L.UniEDS_use_textRightAlignL1) (S.L.UniEDS_use_textRightAlignL2) (S.L.UniEDS_use_tallFonts_L1) (S.L.UniEDS_use_shortFonts_L1) (S.L.UniEDS_use_tallFonts_L2) (S.L.UniEDS_use_shortFonts_L2) (S.L.UniEDS_use_boldfonts_L1) (S.L.UniEDS_use_boldfonts_L2) (S.L.UniEDS_use_narrowFonts_L1) (S.L.UniEDS_use_narrowFonts_L2) (S.L.UniEDS_use_textLeftAlignL3) (S.L.UniEDS_use_textRightAlignL3) (S.L.UniEDS_use_tallFonts_L3) (S.L.UniEDS_use_shortFonts_L3) (S.L.UniEDS_use_boldfonts_L3) (S.L.UniEDS_use_textLeftAlignL4) (S.L.UniEDS_use_textRightAlignL4) (S.L.UniEDS_use_tallFonts_L4) (S.L.UniEDS_use_shortFonts_L4) (S.L.UniEDS_use_boldfonts_L4) (S.L.UniEDS_use_narrowFonts_L3) (S.L.UniEDS_use_narrowFonts_L4)
+	(M.L.UniEDS_ProcessTerminusL1)
+'	If command count is more than 0, then process again, removing and applying all commands in the terminus string
+	(L.L.UniEDS_CmdCount) 0 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+'	Apply again if command count is more than 1, to ensure all commands are applied
+	(L.L.UniEDS_CmdCount) 1 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 2 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 3 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 4 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 5 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 6 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 7 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 8 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 9 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+	(L.L.UniEDS_CmdCount) 10 > {if} (M.L.UniEDS_ProcessTerminusL1) {endif}
+'	Should be enough
+'	Reset command count to 0 and process the second line
+	0 (S.L.UniEDS_CmdCount)
+	(M.L.UniEDS_ProcessTerminusL2)
+'	If command count is more than 0, then process again, removing and applying all commands in the terminus string
+	(L.L.UniEDS_CmdCount) 0 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 1 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 2 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 3 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 4 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 5 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 6 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 7 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 8 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 9 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_CmdCount) 10 > {if} (M.L.UniEDS_ProcessTerminusL2) {endif}
+	(L.L.UniEDS_use_seperateSide) 1 =
+	{if}
+		0 (S.L.UniEDS_CmdCount)
+		(M.L.UniEDS_ProcessTerminusL3)
+'		If command count is more than 0, then process again, removing and applying all commands in the terminus string
+		(L.L.UniEDS_CmdCount) 0 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 1 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 2 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 3 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 4 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 5 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 6 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 7 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 8 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 9 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		(L.L.UniEDS_CmdCount) 10 > {if} (M.L.UniEDS_ProcessTerminusL3) {endif}
+		0 (S.L.UniEDS_CmdCount)
+		(M.L.UniEDS_ProcessTerminusL4)
+'		If command count is more than 0, then process again, removing and applying all commands in the terminus string
+		(L.L.UniEDS_CmdCount) 0 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 1 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 2 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 3 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 4 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 5 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 6 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 7 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 8 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 9 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+		(L.L.UniEDS_CmdCount) 10 > {if} (M.L.UniEDS_ProcessTerminusL4) {endif}
+	{endif}
+
+	{endif}
+
+'Dritter Schritt: Speicherbitmap schreiben:
+
+    (L.L.UniEDS_InputLineComplex) (L.L.UniEDS_Nr_Last) = ! 
+    (L.L.UniEDS_TerminusAct) s0 (L.L.UniEDS_TerminusIndex_Last) s1 = ! ||
+    (L.L.elec_busbar_main) &&
+    {if}
+
+
+	l0 (S.L.UniEDS_TerminusAct)
+	(L.L.UniEDS_InputLineComplex) (S.L.UniEDS_Nr_Last)
+	(L.L.UniEDS_InputLineSuffix) 99 = !
+	{if}
+	    l0 7 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_Bitmapfilename)
+	    "" $=
+	    {if}
+
+'3.0 Initialisieren der Bitmap und setzen der Farbe:
+
+		(C.L.UniEDS_SourceTexture) (M.V.STNewTex)
+		(C.L.UniEDS_SourceTexture) (M.V.STLock)
+
+		(C.L.UniEDS_SourceTexture)
+		0
+		255
+		0
+		0
+		(M.V.STSetColor)
+
+
+'Ab hier gelten folgende Register-Zuordnungen:
+'l0 = Fontindex
+'l1 = Stringl�nge (Pixel)
+'l2 = Y-Offset
+'l3 = Verf�gbare L�nge
+'l4 = Einzeilig
+'l5 = Zentrierungsaufschlag
+'l6 = Sperrpixelfaktor
+'l7 = (max.) Sperrung
+
+
+
+'		If a specified number is set, then use that, else use the default number. (Its set through adding *L[number] to the terminus string. For example: UniEDS_TerminusL1 = "Hospital*L[99]" will display 99 instead of the default number)
+		(L.L.UniEDS_use_specifiedNr) 1 = 
+		{if}
+			(L.$.UniEDS_NrSpecified)
+		{else}
+			(L.$.UniEDS_Nr)
+		{endif}
+		(S.$.UniEDS_NrDisplayed)
+
+		(L.$.UniEDS_NrDisplayed) "" $=
+		{if}
+'			Then don't draw the number, let X pos be 0 so the dest text can use the full width.
+			0 s1 (S.L.UniEDS_Xpos)
+			0 (S.L.UniEDS_NrPixelWidth)
+		{else}
+
+'3.A.0 Sperrpixelfaktor (l6):
+			(L.$.UniEDS_NrDisplayed) $length 1 - 0 max s6
+'3.A.05 Setzen der Maximalbreite:
+			(C.L.UniEDS_MaxNrWidth) s3
+'3.A.1 Bestimmen des Fonts der Linie (vorne):
+
+
+
+			(M.L.UniEDS_NumberCandidates)
+			l3 (S.L.UniEDS_AvailableWidth)
+			l6 (S.L.UniEDS_Spacing)
+			(M.L.UniEDS_SelectNumberFont)
+			(L.L.UniEDS_SelectedFont_Displayed) s0
+			(L.L.UniEDS_FontWidth) s1
+			l3 >
+			{if}
+				l1 l6 - s1
+				0 s7
+			{else}
+				1 s7
+			{endif}
+
+'	l0: Schriftart, l1: L�nge in Pixeln
+			(C.L.UniEDS_Width) l1 - 0 max s5
+			(C.L.UniEDS_RightNrAlign) 
+			{if}
+				l1 (S.L.UniEDS_NrPixelWidth)
+			{else}
+				0 (S.L.UniEDS_NrPixelWidth)
+			{endif}
+
+'3.A.2 Schreiben:
+			(C.L.UniEDS_SourceTexture)
+			l5
+			0
+			l0
+			2
+			l7
+			(L.$.UniEDS_NrDisplayed)
+			(M.V.STTextOut)
+
+'3.A.3 Bestimmen des Startpunktes des Zieles (UniEDS_Xpos):
+			0 (S.L.UniEDS_Xpos)
+
+'3.A.4 Bestimmen des numerischen Fonts der Liniennummer (Hinten):
+
+			(M.L.UniEDS_NumberCandidates)
+			(C.L.UniEDS_Rear_Width) s3 (S.L.UniEDS_AvailableWidth)
+			0 (S.L.UniEDS_Spacing)
+			(M.L.UniEDS_SelectNumberFont)
+			(L.L.UniEDS_SelectedFont_Displayed) s0
+			(L.L.UniEDS_FontWidth) s1
+			0 s2
+
+'	l0: Schriftart, l1: L�nge in Pixeln
+
+'3.A.5 Berechnen der Sperrung:
+			l6 0 > {if} l3 l1 - l6 / trunc 1 min s7 {else} 0 s7 {endif}
+			l1 l6 l7 * + s1
+'3.A.6 Berechnen des Zentrierungsaufschlages (l5):
+			l3 l1 - 5 / trunc s5
+
+'3.A.7 Schreiben:
+			(C.L.UniEDS_SourceTexture)
+			l5
+			(C.L.UniEDS_Height) l2 +
+			l0
+			2
+			l7
+			(L.$.UniEDS_NrDisplayed)
+			(M.V.STTextOut)
+		{endif}
+
+		(L.L.UniEDS_use_displaySideNr) 1 =
+		{if}
+'3.A.3 Bestimmen des Startpunktes des Zieles (UniEDS_Xpos):
+			(C.L.UniEDS_Side_XStart) (S.L.UniEDS_Xpos)
+
+'3.A.4 Bestimmen des numerischen Fonts der Liniennummer (seite):
+
+			(L.L.UniEDS_Font_NumericNarrow1) (S.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_2)
+		(L.L.UniEDS_Font_NumericNarrow1_Height) (S.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+			(C.L.UniEDS_MaxNrWidth) s3 (S.L.UniEDS_AvailableWidth)
+			0 (S.L.UniEDS_Spacing)
+			(M.L.UniEDS_SelectNumberFont)
+			(L.L.UniEDS_SelectedFont_Displayed) s0
+			(L.L.UniEDS_FontWidth) s1
+			2 s2
+
+'Center the number vertically on the side display
+
+
+'3.A.7 Schreiben:
+			(C.L.UniEDS_SourceTexture)
+			(C.L.UniEDS_Side_XStart)
+			(C.L.UniEDS_Height) l2 +
+			l0
+			2
+			l7
+			(L.$.UniEDS_NrDisplayed)
+			(M.V.STTextOut)
+		{endif}
+		
+		(L.L.UniEDS_use_displaySideNr) 1 =
+		{if}
+			l1 (S.L.UniEDS_SideNrPixelWidth)
+		{else}
+			0 (S.L.UniEDS_SideNrPixelWidth)
+		{endif}
+
+'Schreiben des Zieles Front-Anzeige:
+
+		0 (S.L.UniEDS_Xpos)
+		0 (S.L.UniEDS_Ypos)
+
+		(M.L.UniEDS_WriteTerminus)
+
+'Und Schreiben des Zieles Seitenanzeige:
+		(L.L.UniEDS_use_displaySideNr) 1 =
+		{if}
+			(C.L.UniEDS_Side_XStart) (L.L.UniEDS_SideNrPixelWidth) + (C.L.UniEDS_SideNrPadding) +
+		{else}
+			(C.L.UniEDS_Side_XStart)
+		{endif}
+		(S.L.UniEDS_Xpos)
+		(C.L.UniEDS_Height) (S.L.UniEDS_Ypos)
+
+		(M.L.UniEDS_WriteTerminus)
+
+'Fertig: Unlocken
+
+
+		(C.L.UniEDS_SourceTexture) (M.V.STUnlock)
+
+	    {else}
+		(L.$.UniEDS_BitmapPath) (L.$.UniEDS_Bitmapfilename) $+ (C.L.UniEDS_SourceTexture) (M.V.STLoadTex) $msg
+	    {endif}
+	    (L.L.UniEDS_TerminusAct) (S.L.UniEDS_TerminusIndex_Last)
+	    (M.L.UniEDS_refreshIntIndex)
+	{endif}
+'RefreshCursor zur�cksetzen:
+	0 (S.L.UniEDS_RefreshCursor)
+    {endif}
+
+
+
+'Nun sollen die Pixel schrittweise �bertragen werden - zun�chst mit 1Pixel/Frame:
+
+
+
+	(L.L.elec_busbar_main)
+	(L.L.UniEDS_RefreshCursor) 0 >= &&
+	{if}	
+
+
+'Locken:
+		(C.L.UniEDS_SourceTexture) (M.V.STLock)
+		(C.L.UniEDS_OutputTexture) (M.V.STLock)
+
+
+'Sound abspielen:
+
+		(L.L.UniEDS_RefreshCursor) 0 =
+		{if}
+			(T.L.ev_LAWOMatrix_Terminus_change)
+		{endif}
+
+		(C.L.UniEDS_isLED) 1 =
+		{if}
+			(M.L.UniEDS_Refresh8192)
+		{else}
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(C.L.UniEDS_Width) 115 >
+			(C.L.UniEDS_Height) 16 > ||
+			{if}
+				(M.L.UniEDS_PixelRefresh)
+				(M.L.UniEDS_PixelRefresh)
+				(M.L.UniEDS_PixelRefresh)
+				(C.L.UniEDS_Width) 128 >
+				(C.L.UniEDS_Height) 16 > ||
+				{if}
+					(M.L.UniEDS_PixelRefresh)
+					(M.L.UniEDS_PixelRefresh)
+					(C.L.UniEDS_Height) 16 >
+					{if}
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+					{endif}
+				{endif}
+			{endif}
+		{endif}
+
+
+'Unlocken:
+
+		(C.L.UniEDS_SourceTexture) (M.V.STUnlock)
+		(C.L.UniEDS_OutputTexture) (M.V.STUnlock)
+		(C.L.UniEDS_OutputTexture) (M.V.STFilter)
+
+
+	{endif}
+
+
+
+
+'Aktualisierung der Code-Tafel:
+
+	"Linienlisten\" (L.$.yard) "_ANX.jpg" $+ $+ (S.$.UniEDS_Linelist)
+
+	(L.L.UniEDS_refresh_seitenschild)
+	{if}
+		"..\..\Anzeigen\Seitenschilder\" 2 (M.V.GetDepotStringGlobal) $+ "\" $+ (L.$.UniEDS_Nr) $RemoveSpaces $+ ".bmp" $+ (S.$.UniEDS_Seitenschild)
+		0 (S.L.UniEDS_refresh_seitenschild)
+	{endif}
+
+{end}
+
+
+
+
+
+
+
+{macro:UniEDS_WriteTerminus}
+'Ab hier gelten folgende Register-Zuordnungen:
+'l0 = Fontindex
+'l1 = Stringl�nge (Pixel)
+'l2 = Y-Offset
+'l3 = Verf�gbare L�nge
+'l4 = Einzeilig
+'l5 = Zentrierungsaufschlag
+'l6 = Sperrpixelfaktor
+'l7 = (max.) Sperrung
+
+'3.B.2 Bestimmen der verbliebenen L�nge des Zieles vorne (l3):
+	(C.L.UniEDS_RightNrAlign) 
+	{if}
+		(L.L.UniEDS_Ypos) 0 =
+		{if}
+			(C.L.UniEDS_Width) (L.L.UniEDS_NrPixelWidth) - s3
+		{else}
+			(C.L.UniEDS_Width) (L.L.UniEDS_Xpos) - s3
+		{endif}
+	{else}
+		(C.L.UniEDS_Width) (L.L.UniEDS_Xpos) - s3
+	{endif}
+
+' Region origin is immutable during text layout. Side padding is local.
+	(L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= (S.L.UniEDS_Side)
+
+'3.B.3 Einzeilig (l4)?
+	(L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= 
+	(L.L.UniEDS_use_seperateSide) &&
+	{if}
+		(L.$.UniEDS_TerminusL4) "" $= s4
+	{else}
+		(L.$.UniEDS_TerminusL2) "" $= s4
+	{endif}
+
+' Prepare shared destination font candidates (preserve scratch registers).
+	l4 (S.L.UniEDS_Single)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_boldfonts_L3) {else} (L.L.UniEDS_use_boldfonts_L1) {endif} 1 = (S.L.UniEDS_Bold)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_tallFonts_L3) {else} (L.L.UniEDS_use_tallFonts_L1) {endif} 1 = (S.L.UniEDS_Tall)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_shortFonts_L3) {else} (L.L.UniEDS_use_shortFonts_L1) {endif} 1 = (S.L.UniEDS_Short)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_narrowFonts_L3) {else} (L.L.UniEDS_use_narrowFonts_L1) {endif} 1 = (S.L.UniEDS_use_narrowfonts)
+	(M.L.UniEDS_TerminusCandidates)
+
+'3.B.4 Select the first destination line and fit the current candidates.
+	(L.L.UniEDS_use_seperateSide) 1 =
+	(L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= &&
+	{if}
+		(L.$.UniEDS_TerminusL3) (S.$.UniEDS_TerminusDisplayed)
+	{else}
+		(L.$.UniEDS_TerminusL1) (S.$.UniEDS_TerminusDisplayed)
+	{endif}
+	l3 (S.L.UniEDS_AvailableWidth)
+	(M.L.UniEDS_SelectTerminusFont)
+	(L.L.UniEDS_SelectedFont_Displayed_Height) (C.L.UniEDS_Height) >
+	{if}
+		(L.L.UniEDS_Font_Large2) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Large2_Height) (S.L.UniEDS_SelectedFont_1_Height)
+		(M.L.UniEDS_SelectTerminusFont)
+	{endif}
+	(L.L.UniEDS_SelectedFont_Displayed) s0
+	(L.L.UniEDS_FontWidth) s1
+	0 s7
+	l4
+	{if}
+		(C.L.UniEDS_Height) (L.L.UniEDS_SelectedFont_Displayed_Height) - 2 / trunc s2
+	{else}
+		0 s2
+	{endif}
+
+'3.B.5 Berechnen des Sperrpixelfaktors: (Anzahl der Buchstaben, l6)
+	(L.$.UniEDS_TerminusDisplayed) $length s6
+'3.B.6 Berechnen der Sperrung:
+	l6 0 > {if} l3 l1 - l6 / trunc l7 min s7 {else} 0 s7 {endif}
+	l1 l6 l7 * + s1
+'3.B.7 Berechnen des Zentrierungsaufschlages (l5):
+	l3 l1 - 2 / trunc s5
+
+'	Additional alignment options for the second line of text, allowing for left or right alignment based on user settings.
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_textLeftAlignL3) {else} (L.L.UniEDS_use_textLeftAlignL1) {endif} 1 =
+	{if}
+'		Remove the centering offset, so that the text is left aligned.
+		0 s5 
+	{endif}
+
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_textRightAlignL3) {else} (L.L.UniEDS_use_textRightAlignL1) {endif} 1 =
+	{if}
+'		Remove the centering offset, then add the offset to the right, so that the text is right aligned.
+		l3 l1 - s5
+	{endif}
+
+	' Keep side padding when there is room, without crossing the region boundary.
+	(L.L.UniEDS_Side)
+	{if}
+		l2 1 + (C.L.UniEDS_Height) (L.L.UniEDS_SelectedFont_Displayed_Height) - min 0 max s2
+		l4 !
+		{if}
+			l2 (C.L.UniEDS_Height) (L.L.UniEDS_SelectedFont_Displayed_Height) - (L.L.UniEDS_Font_Standard1_Height) - min 0 max s2
+		{endif}
+	{endif}
+	(L.L.UniEDS_SelectedFont_Displayed_Height) l2 + (S.L.UniEDS_SelectedFont_Displayed_Height_Last)
+	
+
+	' Save the upper line before selecting the lower line. Named storage avoids register collisions.
+	l0 (S.L.UniEDS_UpperFont)
+	l5 (S.L.UniEDS_UpperX)
+	l7 (S.L.UniEDS_UpperSpacing)
+	l2 (S.L.UniEDS_UpperY)
+	(L.L.UniEDS_SelectedFont_Displayed_Height) (S.L.UniEDS_UpperHeight)
+	(L.$.UniEDS_TerminusDisplayed) (S.$.UniEDS_UpperText)
+	l4
+	{if}
+'3.B.8 Schreiben:
+	(C.L.UniEDS_SourceTexture)
+	(L.L.UniEDS_Xpos) l5 +
+	(L.L.UniEDS_Ypos) l2 +
+	l0
+	2
+	l7
+	(L.$.UniEDS_TerminusDisplayed)
+	(M.V.STTextOut)
+
+	{else}
+' Prepare shared destination font candidates (preserve scratch registers).
+	0 (S.L.UniEDS_Single)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_boldfonts_L4) {else} (L.L.UniEDS_use_boldfonts_L2) {endif} 1 = (S.L.UniEDS_Bold)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_tallFonts_L4) {else} (L.L.UniEDS_use_tallFonts_L2) {endif} 1 = (S.L.UniEDS_Tall)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_shortFonts_L4) {else} (L.L.UniEDS_use_shortFonts_L2) {endif} 1 = (S.L.UniEDS_Short)
+	(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_narrowFonts_L4) {else} (L.L.UniEDS_use_narrowFonts_L2) {endif} 1 = (S.L.UniEDS_use_narrowfonts)
+	(M.L.UniEDS_TerminusCandidates)
+
+'3.C.1 Select and fit the second destination line.
+		(L.L.UniEDS_use_seperateSide) 1 =
+		(L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= &&
+		{if}
+			(L.$.UniEDS_TerminusL4) (S.$.UniEDS_TerminusDisplayed)
+		{else}
+			(L.$.UniEDS_TerminusL2) (S.$.UniEDS_TerminusDisplayed)
+		{endif}
+		l3 (S.L.UniEDS_AvailableWidth)
+		(M.L.UniEDS_SelectTerminusFont)
+		(L.L.UniEDS_SelectedFont_Displayed_Height) (L.L.UniEDS_UpperHeight) + (C.L.UniEDS_Height) >
+		{if}
+			' Prefer a shorter fallback rather than drawing into another region.
+			0 (S.L.UniEDS_Bold) (S.L.UniEDS_Tall)
+			1 (S.L.UniEDS_Short)
+			(M.L.UniEDS_TerminusCandidates)
+			(M.L.UniEDS_SelectTerminusFont)
+			(L.L.UniEDS_SelectedFont_Displayed_Height) (L.L.UniEDS_UpperHeight) + (C.L.UniEDS_Height) >
+			{if}
+				(L.L.UniEDS_Font_Short1) (S.L.UniEDS_SelectedFont_Displayed)
+				(L.L.UniEDS_Font_Short1_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+				(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength) (S.L.UniEDS_FontWidth)
+			{endif}
+		{endif}
+		(L.L.UniEDS_SelectedFont_Displayed) s0
+		(L.L.UniEDS_FontWidth) s1
+		0 s7
+
+'3.C.2 Berechnen des Sperrpixelfaktors: (Anzahl der Buchstaben, l6)
+		(L.$.UniEDS_TerminusDisplayed) $length 1 - 0 max s6
+'3.C.3 Berechnen der Sperrung:
+		l6 0 > {if} l3 l1 - l6 / trunc l7 min s7 {else} 0 s7 {endif}
+		l1 l6 l7 * + s1
+'3.C.4 Berechnen des Zentrierungsaufschlages (l5):
+		l3 l1 - 2 / trunc s5
+
+'		Additional alignment options for the second line of text, allowing for left or right alignment based on user settings.
+		(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_textLeftAlignL4) {else} (L.L.UniEDS_use_textLeftAlignL2) {endif} 1 =
+		{if}
+'		Remove the centering offset, so that the text is left aligned.
+			0 s5 
+		{endif}
+
+		(L.L.UniEDS_use_seperateSide) 1 = (L.L.UniEDS_Ypos) (C.L.UniEDS_Height) >= && {if} (L.L.UniEDS_use_textRightAlignL4) {else} (L.L.UniEDS_use_textRightAlignL2) {endif} 1 =
+		{if}
+'		Remove the centering offset, then add the offset to the right, so that the text is right aligned.
+			l3 l1 - s5
+		{endif}
+
+
+
+		' Both fonts are selected. Reclaim optional side padding before dropping a line.
+		(L.L.UniEDS_UpperHeight) (L.L.UniEDS_SelectedFont_Displayed_Height) + (C.L.UniEDS_Height) <=
+		{if}
+			(L.L.UniEDS_UpperY) (C.L.UniEDS_Height) (L.L.UniEDS_UpperHeight) - (L.L.UniEDS_SelectedFont_Displayed_Height) - min 0 max (S.L.UniEDS_UpperY)
+		{endif}
+		(L.L.UniEDS_UpperY) (L.L.UniEDS_UpperHeight) + (S.L.UniEDS_SelectedFont_Displayed_Height_Last)
+		(C.L.UniEDS_Height) 2 / trunc (L.L.UniEDS_Side) +
+		(L.L.UniEDS_SelectedFont_Displayed_Height_Last) 1 + max
+		(C.L.UniEDS_Height) (L.L.UniEDS_SelectedFont_Displayed_Height) - min 0 max s2
+		l0 (S.L.UniEDS_LowerFont)
+		l5 (S.L.UniEDS_LowerX)
+		l7 (S.L.UniEDS_LowerSpacing)
+		l2 (S.L.UniEDS_LowerY)
+		' Draw upper using saved data; no changes to either region origin.
+		(C.L.UniEDS_SourceTexture)
+		(L.L.UniEDS_Xpos) (L.L.UniEDS_UpperX) +
+		(L.L.UniEDS_Ypos) (L.L.UniEDS_UpperY) +
+		(L.L.UniEDS_UpperFont)
+		2
+		(L.L.UniEDS_UpperSpacing)
+		(L.$.UniEDS_UpperText)
+		(M.V.STTextOut)
+		' Draw lower only if both bounding boxes fit without overlap.
+		(L.L.UniEDS_SelectedFont_Displayed_Height) (L.L.UniEDS_SelectedFont_Displayed_Height_Last) + (C.L.UniEDS_Height) <=
+		{if}
+			(C.L.UniEDS_SourceTexture)
+			(L.L.UniEDS_Xpos) (L.L.UniEDS_LowerX) +
+			(L.L.UniEDS_Ypos) (L.L.UniEDS_LowerY) +
+			(L.L.UniEDS_LowerFont)
+			2
+			(L.L.UniEDS_LowerSpacing)
+			(L.$.UniEDS_TerminusDisplayed)
+			(M.V.STTextOut)
+		{endif}
+	{endif}
+{end}
+
+{macro:UniEDS_ProcessTerminusL1}
+'Set narrow font
+	(L.$.UniEDS_TerminusL1) $d 3 $SetLengthR "*NN" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_boldNumberFonts)
+		1 (S.L.UniEDS_use_narrowNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bolder number font
+	(L.$.UniEDS_TerminusL1) $d 3 $SetLengthR "*NB" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_narrowNumberFonts)
+		1 (S.L.UniEDS_use_boldNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bold font
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*B" $= 
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		1 (S.L.UniEDS_use_boldfonts_L1)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Specify Route Nr
+	(L.$.UniEDS_TerminusL1) "*L[" (M.L.UniEDS_IsNextCmd)
+	$d 1 $SetLengthR && "]" $= &&
+	{if}
+		1 (S.L.UniEDS_use_specifiedNr)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+		$d l1 $SetLengthR 1 $cutEnd (S.$.UniEDS_NrSpecified) 0 $* $+
+		l1 3 + $cutEnd (S.$.UniEDS_TerminusL1)
+	{endif}
+'Use text left align
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*<" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_textRightAlignL1)
+		1 (S.L.UniEDS_use_textLeftAlignL1) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use text right align
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*>" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_textLeftAlignL1)
+		1 (S.L.UniEDS_use_textRightAlignL1) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Set tall font
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*T" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_shortFonts_L1)
+		1 (S.L.UniEDS_use_tallFonts_L1) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set short font
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*S" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_tallFonts_L1)
+		1 (S.L.UniEDS_use_shortFonts_L1) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*N" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		1 (S.L.UniEDS_use_narrowFonts_L1)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*W" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		2 (S.L.UniEDS_use_narrowFonts_L1)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL1) $d 2 $SetLengthR "*C" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL1)
+		0 (S.L.UniEDS_use_textLeftAlignL1) (S.L.UniEDS_use_textRightAlignL1)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+
+
+{macro:UniEDS_ProcessTerminusL2}
+'Set narrow number font
+	(L.$.UniEDS_TerminusL2) $d 3 $SetLengthR "*NN" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_boldNumberFonts)
+		1 (S.L.UniEDS_use_narrowNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bolder number font
+	(L.$.UniEDS_TerminusL2) $d 3 $SetLengthR "*NB" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_narrowNumberFonts)
+		1 (S.L.UniEDS_use_boldNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bold font
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*B" $= 
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		1 (S.L.UniEDS_use_boldfonts_L2)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Specify Route Nr
+	(L.$.UniEDS_TerminusL2) "*L[" (M.L.UniEDS_IsNextCmd)
+	$d 1 $SetLengthR && "]" $= &&
+	{if}
+		1 (S.L.UniEDS_use_specifiedNr)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+		$d l1 $SetLengthR 1 $cutEnd (S.$.UniEDS_NrSpecified) 0 $* $+
+		l1 3 + $cutEnd (S.$.UniEDS_TerminusL2)
+	{endif}
+'Use text left align
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*<" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_textRightAlignL2)
+		1 (S.L.UniEDS_use_textLeftAlignL2) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use text right align
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*>" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_textLeftAlignL2)
+		1 (S.L.UniEDS_use_textRightAlignL2) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use tall font
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*T" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_shortFonts_L2)
+		1 (S.L.UniEDS_use_tallFonts_L2) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Use short font
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*S" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_tallFonts_L2)
+		1 (S.L.UniEDS_use_shortFonts_L2) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*N" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		1 (S.L.UniEDS_use_narrowFonts_L2)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*W" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		2 (S.L.UniEDS_use_narrowFonts_L2)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL2) $d 2 $SetLengthR "*C" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL2)
+		0 (S.L.UniEDS_use_textLeftAlignL2) (S.L.UniEDS_use_textRightAlignL2)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+{macro:UniEDS_ProcessTerminusL3}
+'Set narrow font
+	(L.$.UniEDS_TerminusL3) $d 3 $SetLengthR "*NN" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_boldNumberFonts)
+		1 (S.L.UniEDS_use_narrowNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bolder number font
+	(L.$.UniEDS_TerminusL3) $d 3 $SetLengthR "*NB" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_narrowNumberFonts)
+		1 (S.L.UniEDS_use_boldNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bold font
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*B" $= 
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		1 (S.L.UniEDS_use_boldfonts_L3)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Specify Route Nr
+	(L.$.UniEDS_TerminusL3) "*L[" (M.L.UniEDS_IsNextCmd)
+	$d 1 $SetLengthR && "]" $= &&
+	{if}
+		1 (S.L.UniEDS_use_specifiedNr)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+		$d l1 $SetLengthR 1 $cutEnd (S.$.UniEDS_NrSpecified) 0 $* $+
+		l1 3 + $cutEnd (S.$.UniEDS_TerminusL3)
+	{endif}
+'Use text left align
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*<" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_textRightAlignL3)
+		1 (S.L.UniEDS_use_textLeftAlignL3) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use text right align
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*>" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_textLeftAlignL3)
+		1 (S.L.UniEDS_use_textRightAlignL3) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Set tall font
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*T" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_shortFonts_L3)
+		1 (S.L.UniEDS_use_tallFonts_L3) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set short font
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*S" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_tallFonts_L3)
+		1 (S.L.UniEDS_use_shortFonts_L3) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*N" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		1 (S.L.UniEDS_use_narrowFonts_L3)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*W" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		2 (S.L.UniEDS_use_narrowFonts_L3)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL3) $d 2 $SetLengthR "*C" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL3)
+		0 (S.L.UniEDS_use_textLeftAlignL3) (S.L.UniEDS_use_textRightAlignL3)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+
+
+{macro:UniEDS_ProcessTerminusL4}
+'Set narrow number font
+	(L.$.UniEDS_TerminusL4) $d 3 $SetLengthR "*NN" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_boldNumberFonts)
+		1 (S.L.UniEDS_use_narrowNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bolder number font
+	(L.$.UniEDS_TerminusL4) $d 3 $SetLengthR "*NB" $=
+	{if}
+		3 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_narrowNumberFonts)
+		1 (S.L.UniEDS_use_boldNumberFonts)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Set bold font
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*B" $= 
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		1 (S.L.UniEDS_use_boldfonts_L4)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Specify Route Nr
+	(L.$.UniEDS_TerminusL4) "*L[" (M.L.UniEDS_IsNextCmd)
+	$d 1 $SetLengthR && "]" $= &&
+	{if}
+		1 (S.L.UniEDS_use_specifiedNr)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+		$d l1 $SetLengthR 1 $cutEnd (S.$.UniEDS_NrSpecified) 0 $* $+
+		l1 3 + $cutEnd (S.$.UniEDS_TerminusL4)
+	{endif}
+'Use text left align
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*<" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_textRightAlignL4)
+		1 (S.L.UniEDS_use_textLeftAlignL4) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use text right align
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*>" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_textLeftAlignL4)
+		1 (S.L.UniEDS_use_textRightAlignL4) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif} 
+'Use tall font
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*T" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_shortFonts_L4)
+		1 (S.L.UniEDS_use_tallFonts_L4) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+'Use short font
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*S" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_tallFonts_L4)
+		1 (S.L.UniEDS_use_shortFonts_L4) 
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*N" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		1 (S.L.UniEDS_use_narrowFonts_L4)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*W" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		2 (S.L.UniEDS_use_narrowFonts_L4)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_TerminusL4) $d 2 $SetLengthR "*C" $=
+	{if}
+		2 $cutEnd (S.$.UniEDS_TerminusL4)
+		0 (S.L.UniEDS_use_textLeftAlignL4) (S.L.UniEDS_use_textRightAlignL4)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+{macro:UniEDS_SetOptions}
+	34990 (M.V.GetTerminusIndex) (S.L.UniEDS_ParserTemp0)
+	0 >= 
+	{if}
+
+		(L.L.UniEDS_ParserTemp0) 0 (M.V.GetTerminusString) 
+		(S.$.UniEDS_Temp0)
+		
+		0 (S.L.UniEDS_CmdCount)
+		(M.L.UniEDS_ProcessOptions)
+		(L.L.UniEDS_CmdCount) 0 > {if} (M.L.UniEDS_ProcessOptions) {endif}
+		(L.L.UniEDS_CmdCount) 1 > {if} (M.L.UniEDS_ProcessOptions) {endif}
+		(L.L.UniEDS_CmdCount) 2 > {if} (M.L.UniEDS_ProcessOptions) {endif}
+		0 (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+{macro:UniEDS_ProcessOptions}
+	(L.$.UniEDS_Temp0) $d 3 $SetLengthR "*SS" $= 
+	{if}
+		1 (S.L.UniEDS_use_seperateSide)
+		3 $cutEnd (S.$.UniEDS_Temp0)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+	(L.$.UniEDS_Temp0) $d 4 $SetLengthR "*DSN" $=
+	{if}
+		1 (S.L.UniEDS_use_displaySideNr)
+		4 $cutEnd (S.$.UniEDS_Temp0)
+		(L.L.UniEDS_CmdCount) 1 + (S.L.UniEDS_CmdCount)
+	{endif}
+{end}
+
+
+{macro:UniEDS_IsNextCmd}
+		0 s1 +
+		(S.$.UniEDS_Temp0) $length s7 0 $* $+
+		$d 8 l7 + $SetLengthR && 8 $cutEnd (L.$.UniEDS_Temp0) $= {if} 8 s1 min {endif} ||
+		$d 7 l7 + $SetLengthR && 7 $cutEnd (L.$.UniEDS_Temp0) $= {if} 7 s1 min {endif} ||
+		$d 6 l7 + $SetLengthR && 6 $cutEnd (L.$.UniEDS_Temp0) $= {if} 6 s1 min {endif} ||
+		$d 5 l7 + $SetLengthR && 5 $cutEnd (L.$.UniEDS_Temp0) $= {if} 5 s1 min {endif} ||
+		$d 4 l7 + $SetLengthR && 4 $cutEnd (L.$.UniEDS_Temp0) $= {if} 4 s1 min {endif} ||
+		$d 3 l7 + $SetLengthR && 3 $cutEnd (L.$.UniEDS_Temp0) $= {if} 3 s1 min {endif} ||
+		$d 2 l7 + $SetLengthR && 2 $cutEnd (L.$.UniEDS_Temp0) $= {if} 2 s1 min {endif} ||
+		$d 1 l7 + $SetLengthR && 1 $cutEnd (L.$.UniEDS_Temp0) $= {if} s1 {endif} ||
+		$d l7 $SetLengthR && (L.$.UniEDS_Temp0) $= {if} 0 s1 max {endif} ||
+		$d l1 $SetLengthR d - + (L.L.UniEDS_Font_Standard1) (M.V.TextLength) 150 < &&
+{end}
+
+{macro:UniEDS_refreshIntIndex}
+	(L.L.UniEDS_steckschild_Termindex) s0 0 >=
+	l0 0 (M.V.GetTerminusString) "" $= ! &&
+	{if}
+		l0
+	{else}
+		(L.L.UniEDS_InputTerminusIndex)
+	{endif}
+	(S.L.target_index_int)
+{end}
+
+{macro:UniEDS_Refresh8192}
+    (M.L.UniEDS_Refresh4096)
+    (M.L.UniEDS_Refresh4096)
+{end}
+
+{macro:UniEDS_Refresh4096}
+    (M.L.UniEDS_Refresh2048)
+    (M.L.UniEDS_Refresh2048)
+{end}
+
+{macro:UniEDS_Refresh2048}
+    (M.L.UniEDS_Refresh1024)
+    (M.L.UniEDS_Refresh1024)
+{end}
+
+{macro:UniEDS_Refresh1024}
+    (M.L.UniEDS_Refresh512)
+    (M.L.UniEDS_Refresh512)
+{end}
+
+{macro:UniEDS_Refresh512}
+    (M.L.UniEDS_Refresh256)
+    (M.L.UniEDS_Refresh256)
+{end}
+
+{macro:UniEDS_Refresh256}
+    (M.L.UniEDS_Refresh128)
+    (M.L.UniEDS_Refresh128)
+{end}
+
+{macro:UniEDS_Refresh128}
+    (M.L.UniEDS_Refresh64)
+    (M.L.UniEDS_Refresh64)
+{end}
+
+{macro:UniEDS_Refresh64}
+    (M.L.UniEDS_Refresh32)
+    (M.L.UniEDS_Refresh32)
+{end}
+
+{macro:UniEDS_Refresh32}
+    (M.L.UniEDS_Refresh16)
+    (M.L.UniEDS_Refresh16)
+{end}
+
+{macro:UniEDS_Refresh16}
+    (M.L.UniEDS_Refresh8)
+    (M.L.UniEDS_Refresh8)
+{end}
+
+{macro:UniEDS_Refresh8}
+    (M.L.UniEDS_Refresh4)
+    (M.L.UniEDS_Refresh4)
+{end}
+
+{macro:UniEDS_Refresh4}
+    (M.L.UniEDS_Refresh2)
+    (M.L.UniEDS_Refresh2)
+{end}
+
+{macro:UniEDS_Refresh2}
+    (M.L.UniEDS_PixelRefresh)
+    (M.L.UniEDS_PixelRefresh)
+{end}
+
+{macro:UniEDS_LoadFonts}
+'	Standard fonts:
+	(C.L.UniEDS_FontSet) 0 =
+	{if}
+	'	Use short font for 6x6
+		"Mobitec 6x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
+		6 (S.L.UniEDS_Font_Short1_Height)
+
+	'	Regular fonts
+		"Mobitec 7x5" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
+		7 (S.L.UniEDS_Font_Standard1_Height)
+		"Mobitec 7x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
+		7 (S.L.UniEDS_Font_Standard2_Height)
+		"Mobitec 9x10" (M.V.GetFontIndex) (S.L.UniEDS_Font_Medium1)
+		9 (S.L.UniEDS_Font_Medium1_Height)
+		"Mobitec 13x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large1)
+		13 (S.L.UniEDS_Font_Large1_Height)
+		"Mobitec 13x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large2)
+		13 (S.L.UniEDS_Font_Large2_Height)
+		"Mobitec 16x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
+		16 (S.L.UniEDS_Font_Full1_Height)
+		
+	'	Bold fonts
+		"Mobitec 7x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
+		7 (S.L.UniEDS_Font_Bold1_Height)
+		"Mobitec 7x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
+		7 (S.L.UniEDS_Font_Bold2_Height)
+
+	'	Tall font for two-line destinations
+		"Mobitec 9x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
+		9 (S.L.UniEDS_Font_Tall1_Height)
+		"Mobitec 9x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
+		9 (S.L.UniEDS_Font_Tall2_Height)
+
+	'	Numeric fonts
+		"Mobitec 13x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		13 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"Mobitec 13x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		13 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"Mobitec 16x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		16 (S.L.UniEDS_Font_Numeric1_Height)
+		"Mobitec 16x10" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		16 (S.L.UniEDS_Font_NumericBold1_Height)
+		(C.L.UniEDS_Height) 16 > 
+		{if}
+			"Mobitec 24x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra1)
+		24 (S.L.UniEDS_Font_NumericExtra1_Height)
+			"Mobitec 24x13" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra2)
+		24 (S.L.UniEDS_Font_NumericExtra2_Height)
+		{endif}
+	{endif}
+	(C.L.UniEDS_FontSet) 1 =
+	{if}
+'		Use short font for 6x6
+		"Hanover_0605N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
+		6 (S.L.UniEDS_Font_Short1_Height)
+
+'		Regular fonts
+		"Hanover_0806C1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
+		8 (S.L.UniEDS_Font_Standard1_Height)
+		"Hanover_0806N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
+		8 (S.L.UniEDS_Font_Standard2_Height)
+		"Hanover_1110B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Medium1)
+		11 (S.L.UniEDS_Font_Medium1_Height)
+		"Hanover_1708C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large1)
+		17 (S.L.UniEDS_Font_Large1_Height)
+		"Hanover_1710N2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large2)
+		17 (S.L.UniEDS_Font_Large2_Height)
+		"Hanover_1910N3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
+		19 (S.L.UniEDS_Font_Full1_Height)
+'		Bold fonts
+		"Hanover_0908B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
+		9 (S.L.UniEDS_Font_Bold1_Height)
+		"Hanover_1007B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
+		10 (S.L.UniEDS_Font_Bold2_Height)
+'		Tall font for two-line destinations
+		"Hanover_1207N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
+		12 (S.L.UniEDS_Font_Tall1_Height)
+		"Hanover_1210B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
+		12 (S.L.UniEDS_Font_Tall2_Height)
+		
+'		Numeric Fonts
+		"Hanover_1708C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		17 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"Hanover_1710N2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		17 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"Hanover_1912B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		19 (S.L.UniEDS_Font_Numeric1_Height)
+		"Hanover_1912B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		19 (S.L.UniEDS_Font_NumericBold1_Height)
+		(C.L.UniEDS_Height) 19 >
+		{if}
+'			Temp font.
+			"Hanover_1913B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra1)
+			24 (S.L.UniEDS_Font_NumericExtra1_Height)
+			"Hanover_1913B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra2)
+			24 (S.L.UniEDS_Font_NumericExtra2_Height)
+	{endif}
+
+
+{end}
+
+' Shared number candidate setup: no scratch registers modified.
+{macro:UniEDS_NumberCandidates}
+	(L.L.UniEDS_use_boldNumberFonts)
+	{if}
+		(L.L.UniEDS_Font_NumericBold1) (S.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_2)
+		(L.L.UniEDS_Font_NumericBold1_Height) (S.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+	{else}
+		(L.L.UniEDS_use_narrowNumberFonts)
+		{if}
+			(L.L.UniEDS_Font_NumericNarrow2) (S.L.UniEDS_SelectedFont_1)
+		(L.L.UniEDS_Font_NumericNarrow2_Height) (S.L.UniEDS_SelectedFont_1_Height)
+			(L.L.UniEDS_Font_NumericNarrow1) (S.L.UniEDS_SelectedFont_2)
+		(L.L.UniEDS_Font_NumericNarrow1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+		{else}
+			(L.L.UniEDS_Font_Numeric1) (S.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_2)
+		(L.L.UniEDS_Font_Numeric1_Height) (S.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+		{endif}
+	{endif}
+{end}
+
+' Inputs: NrDisplayed, UniEDS_SelectedFont_1/2, UniEDS_AvailableWidth, UniEDS_Spacing (total extra width).
+' Outputs: UniEDS_SelectedFont_Displayed, UniEDS_FontWidth. No s0-s7 writes.
+{macro:UniEDS_SelectNumberFont}
+	(L.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_Displayed)
+	(L.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+	(L.$.UniEDS_NrDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+	(L.L.UniEDS_Spacing) + (S.L.UniEDS_FontWidth)
+	(L.L.UniEDS_AvailableWidth) >
+	{if}
+		(L.L.UniEDS_SelectedFont_2) (S.L.UniEDS_SelectedFont_Displayed)
+	(L.L.UniEDS_SelectedFont_2_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+		(L.$.UniEDS_NrDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+		(L.L.UniEDS_Spacing) + (S.L.UniEDS_FontWidth)
+	{endif}
+{end}
+
+' Shared destination font fitting: candidates 1-6, first fit wins.
+' Inputs: TerminusDisplayed, UniEDS_AvailableWidth, UniEDS_SelectedFont_1..6 and heights.
+' Outputs: UniEDS_SelectedFont_Displayed, UniEDS_SelectedFont_Displayed_Height, UniEDS_FontWidth.
+' No scratch register writes. Last candidate is the fallback even if too wide.
+{macro:UniEDS_SelectTerminusFont}
+	(L.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_Displayed)
+	(L.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+	(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+	(S.L.UniEDS_FontWidth)
+	(L.L.UniEDS_AvailableWidth) >
+	{if}
+		(L.L.UniEDS_SelectedFont_2) (S.L.UniEDS_SelectedFont_Displayed)
+		(L.L.UniEDS_SelectedFont_2_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+		(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+		(S.L.UniEDS_FontWidth)
+		(L.L.UniEDS_AvailableWidth) >
+		{if}
+			(L.L.UniEDS_SelectedFont_3) (S.L.UniEDS_SelectedFont_Displayed)
+			(L.L.UniEDS_SelectedFont_3_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+			(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+			(S.L.UniEDS_FontWidth)
+			(L.L.UniEDS_AvailableWidth) >
+			{if}
+				(L.L.UniEDS_SelectedFont_4) (S.L.UniEDS_SelectedFont_Displayed)
+				(L.L.UniEDS_SelectedFont_4_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+				(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+				(S.L.UniEDS_FontWidth)
+				(L.L.UniEDS_AvailableWidth) >
+				{if}
+					(L.L.UniEDS_SelectedFont_5) (S.L.UniEDS_SelectedFont_Displayed)
+					(L.L.UniEDS_SelectedFont_5_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+					(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+					(S.L.UniEDS_FontWidth)
+					(L.L.UniEDS_AvailableWidth) >
+					{if}
+						(L.L.UniEDS_SelectedFont_6) (S.L.UniEDS_SelectedFont_Displayed)
+						(L.L.UniEDS_SelectedFont_6_Height) (S.L.UniEDS_SelectedFont_Displayed_Height)
+						(L.$.UniEDS_TerminusDisplayed) (L.L.UniEDS_SelectedFont_Displayed) (M.V.TextLength)
+						(S.L.UniEDS_FontWidth)
+					{endif}
+				{endif}
+			{endif}
+		{endif}
+	{endif}
+{end}
+
+' Shared candidate preparation; uses existing named flags only.
+' Preserves Alpha 4 slot order, including its tall-font fallback.
+{macro:UniEDS_TerminusCandidates}
+	(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_6) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_6_Height)
+	(L.L.UniEDS_Bold) 1 =
+	{if}
+		(L.L.UniEDS_use_narrowfonts)
+		{if}
+			(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_1_Height)
+			(L.L.UniEDS_Font_Bold2) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Bold2_Height) (S.L.UniEDS_SelectedFont_2_Height)
+		{else}
+			(L.L.UniEDS_Font_Bold2) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Bold2_Height) (S.L.UniEDS_SelectedFont_1_Height)
+			(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+		{endif}
+		(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_3_Height)
+		(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_4) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_4_Height)
+		(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_5) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_5_Height)
+		(L.L.UniEDS_Font_Bold1) (S.L.UniEDS_SelectedFont_6) (L.L.UniEDS_Font_Bold1_Height) (S.L.UniEDS_SelectedFont_6_Height)
+	{else}
+		(L.L.UniEDS_Single)
+		{if}
+			(L.L.UniEDS_Font_Full1) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Full1_Height) (S.L.UniEDS_SelectedFont_1_Height)
+			(L.L.UniEDS_use_narrowfonts)
+			{if}
+				(L.L.UniEDS_Font_Large1) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Large1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+				(L.L.UniEDS_Font_Large2) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Large2_Height) (S.L.UniEDS_SelectedFont_3_Height)
+			{else}
+				(L.L.UniEDS_Font_Large2) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Large2_Height) (S.L.UniEDS_SelectedFont_2_Height)
+				(L.L.UniEDS_Font_Large1) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Large1_Height) (S.L.UniEDS_SelectedFont_3_Height)
+			{endif}
+			(L.L.UniEDS_Font_Medium1) (S.L.UniEDS_SelectedFont_4) (L.L.UniEDS_Font_Medium1_Height) (S.L.UniEDS_SelectedFont_4_Height)
+			(L.L.UniEDS_use_narrowfonts)
+			{if}
+				(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_5) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_5_Height)
+				(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_6) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_6_Height)
+			{else}
+				(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_5) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_5_Height)
+				(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_6) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_6_Height)
+			{endif}
+		{else}
+			(L.L.UniEDS_Tall) 1 =
+			{if}
+				(L.L.UniEDS_use_narrowfonts)
+				{if}
+					(L.L.UniEDS_Font_Tall1) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Tall1_Height) (S.L.UniEDS_SelectedFont_1_Height)
+					(L.L.UniEDS_Font_Tall2) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Tall2_Height) (S.L.UniEDS_SelectedFont_2_Height)
+					(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_3_Height)
+					(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_4) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_4_Height)
+				{else}
+					(L.L.UniEDS_Font_Tall2) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Tall2_Height) (S.L.UniEDS_SelectedFont_1_Height)
+					(L.L.UniEDS_Font_Tall1) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Tall1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+					(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_3_Height)
+					(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_4) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_4_Height)
+				{endif}
+				(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_5) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_5_Height)
+			{else}
+				(L.L.UniEDS_Short) 1 =
+				{if}
+					(L.L.UniEDS_Font_Short1) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Short1_Height) (S.L.UniEDS_SelectedFont_1_Height)
+					(L.L.UniEDS_use_narrowfonts)
+					{if}
+						(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+						(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_3_Height)
+					{else}
+						(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_2_Height)
+						(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_3_Height)
+					{endif}
+				{else}
+					(L.L.UniEDS_use_narrowfonts)
+					{if}
+						(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_1_Height)
+						(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_2_Height)
+					{else}
+						(L.L.UniEDS_Font_Standard2) (S.L.UniEDS_SelectedFont_1) (L.L.UniEDS_Font_Standard2_Height) (S.L.UniEDS_SelectedFont_1_Height)
+						(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_2) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+					{endif}
+					(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_3) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_3_Height)
+				{endif}
+				(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_4) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_4_Height)
+				(L.L.UniEDS_Font_Standard1) (S.L.UniEDS_SelectedFont_5) (L.L.UniEDS_Font_Standard1_Height) (S.L.UniEDS_SelectedFont_5_Height)
+			{endif}
+		{endif}
+	{endif}
+{end}
+
+
+' Controller adapter: replace this macro for a different controller.
+'{macro:UniEDS_ReadLAWOController}
+'	(L.L.LAWO_Linie_Complex) (S.L.UniEDS_InputLineComplex)
+'	(L.L.LAWO_Linie_Suffix) (S.L.UniEDS_InputLineSuffix)
+'	(L.L.LAWO_TerminusIndex) (S.L.UniEDS_InputTerminusIndex)
+'{end}
+
+{macro:UniEDS_ReadIBISController}
+	(L.L.IBIS_Linie_Complex) (S.L.UniEDS_InputLineComplex)
+	(L.L.IBIS_Linie_Suffix) (S.L.UniEDS_InputLineSuffix)
+	(L.L.IBIS_TerminusIndex) (S.L.UniEDS_InputTerminusIndex)
+{end}
+
+'*------------------------------------------------------------------------------------------------------------
+
+{macro:UniEDS_PixelRefresh}
+		(L.L.UniEDS_RefreshCursor) (L.L.UniEDS_Area) 2 * >=
+		(L.L.UniEDS_RefreshCursor) 0 < ||
+		{if}
+			(L.L.UniEDS_InputLineSuffix) 99 =
+			{if}
+				(L.L.UniEDS_Testcolor) ! (S.L.UniEDS_Testcolor)
+				0
+			{else}
+				-1
+			{endif}
+			(S.L.UniEDS_RefreshCursor)
+		{else}
+
+
+'X und Y berechnen:
+'l0: Ebene (vorne/Seite)
+'l1: X
+'l2: Y
+
+			(L.L.UniEDS_RefreshCursor) (L.L.UniEDS_Area) / trunc s0
+			(L.L.UniEDS_RefreshCursor) (L.L.UniEDS_Area) % (C.L.UniEDS_Height) / trunc s1
+			(L.L.UniEDS_RefreshCursor) (L.L.UniEDS_Area) % (C.L.UniEDS_Height) % s2
+
+'Fehlerpixel berechnen:
+			(L.L.UniEDS_RefreshCursor) (M.V.NrSpecRandom) 2 * (L.L.UniEDS_Fehlerpixel) 0.000001 max / s6
+			1 <
+			{if}
+				255 s7
+			{else}
+			l6 2 <
+			{if}
+				0 s7
+			{else}
+'Wenn 99er-Code, dann alles gr�n:
+			(L.L.UniEDS_InputLineSuffix) 99 =
+			{if}
+				(L.L.UniEDS_Testcolor) 255 * s7
+			{else}
+
+'Farbe setzen:
+				(C.L.UniEDS_SourceTexture)
+				l1
+				l2 l0 (C.L.UniEDS_Height) * +
+				(M.V.STReadPixel) 
+
+				(C.L.UniEDS_SourceTexture) (M.V.STGetR) s7
+			{endif}
+			{endif}
+			{endif}
+
+
+			(C.L.UniEDS_OutputTexture)
+			l7
+			255
+			255
+			255
+			(M.V.STSetColor)
+
+'Pixel zeichnen:
+			(C.L.UniEDS_OutputTexture)
+			l1 (C.L.UniEDS_PixelFactor) * s4
+			l2 l0 (C.L.UniEDS_Height) * + (C.L.UniEDS_PixelFactor) * s5
+			l4 (C.L.UniEDS_PixelFactor) + 2 -
+			l5 (C.L.UniEDS_PixelFactor) + 2 -
+			(M.V.STDrawRect)
+
+'Cursor verschieben:
+			(L.L.UniEDS_RefreshCursor) 1 + (S.L.UniEDS_RefreshCursor)
+		{endif}
+{end}
+
+
+' Manufacturer and front resolution specific bitmap directory.
+{macro:UniEDS_SetBitmapPath}
+    (C.L.UniEDS_FontSet) 1 =
+    {if}
+        "..\..\Anzeigen\UniEDS\Hanover\"
+    {else}
+        "..\..\Anzeigen\UniEDS\Mobitec\"
+    {endif}
+    (C.L.UniEDS_Width) $IntToStr $+
+    "x" $+
+    (C.L.UniEDS_Height) $IntToStr $+
+    "\" $+
+    (S.$.UniEDS_BitmapPath)
+{end}

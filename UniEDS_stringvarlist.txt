@@ -1,0 +1,17 @@
+UniEDS_Linelist
+UniEDS_Nr
+UniEDS_NrSpecified
+UniEDS_NrDisplayed
+UniEDS_TerminusL1
+UniEDS_TerminusL2
+UniEDS_TerminusL3
+UniEDS_TerminusL4
+UniEDS_TerminusDisplayed
+UniEDS_Bitmapfilename
+UniEDS_SchildFrnt
+UniEDS_Seitenschild
+
+UniEDS_Temp0
+UniEDS_Temp1
+UniEDS_UpperText
+UniEDS_BitmapPath
