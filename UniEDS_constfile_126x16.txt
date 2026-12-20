@@ -68,8 +68,25 @@ UniEDS_OutputTexture
 
 [const]
 UniEDS_FontSet
-0
+2
 
 [const]
 UniEDS_isLED
 0
+
+[const]
+UniEDS_BootTestEnabled
+1
+
+[const]
+UniEDS_BootDelay
+1
+
+[const]
+UniEDS_BootTestDuration
+1
+
+Currently supports up to 4 pages to load
+[const]
+UniEDS_BootTestPages
+4

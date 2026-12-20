@@ -1,8 +1,8 @@
 '##############
-'Universal EDS (UniEDS) v0.4 Alpha 1 (HOF overrides)
+'Universal EDS (UniEDS) v1.0 (HOF overrides)
 '##############
 
-'Simulates 90s style Full LAWOMatrix Line and Terminus Display (LAWO or Mobitec)
+
 
 '(c) 17.09.2013 Marcel Kuhnt
 
@@ -119,14 +119,111 @@
 	{endif}
 {end}
 
-
 {macro:UniEDS_frame}
-	(M.L.UniEDS_ReadIBISController)
+    (L.L.elec_busbar_main) !
+    {if}
+        0 (S.L.UniEDS_BootState)
+          (S.L.UniEDS_BootTimer)
+
+        1 (S.L.UniEDS_BootTestCurrPage)
+    {else}
+        (L.L.UniEDS_BootState) 4 >=
+        {if}
+            (M.L.UniEDS_NormalOperation)
+        {else}
+            (M.L.UniEDS_Boot)
+        {endif}
+    {endif}
+{end}
+
+{macro:UniEDS_Boot}
+	(L.L.UniEDS_BootState) 0 = 
+	{if}
+		1 (S.L.UniEDS_BootState)
+	{endif}
+'	If current boot state is 1, delay initialisation based on the const defined
+	(L.L.UniEDS_BootState) 1 = 
+	{if}
+'		Increment timer until it reaches the const defined delay, then move to next boot state
+		(L.S.TimeGap) (L.L.UniEDS_BootTimer) + (S.L.UniEDS_BootTimer) (C.L.UniEDS_BootDelay) >=
+		{if}
+			2 (S.L.UniEDS_BootState)
+			0 (S.L.UniEDS_BootTimer)
+			  (S.L.UniEDS_RefreshCursor)
+		{endif}
+	{endif}
+'	If current boot state is 2, load the boot bitmap and move to next boot state
+	(L.L.UniEDS_BootState) 2 =
+	{if}
+		(C.L.UniEDS_SourceTexture) (M.V.STUnlock)
+		(C.L.UniEDS_OutputTexture) (M.V.STUnlock)
+
+		(L.L.UniEDS_BootTestCurrPage) 1 =
+		{if}
+			(L.$.UniEDS_BitmapPath) "BootTest.png" $+  (C.L.UniEDS_SourceTexture) (M.V.STLoadTex)
+		{endif}
+'		If has more than 1 boot test page, then load the next bitmap based on the current boot test page
+		(C.L.UniEDS_BootTestPages) 1 >
+		{if}
+			(L.L.UniEDS_BootTestCurrPage) 2 =
+			{if}
+				(L.$.UniEDS_BitmapPath) "BootTest2.png" $+  (C.L.UniEDS_SourceTexture) (M.V.STLoadTex)
+			{endif}
+			(L.L.UniEDS_BootTestCurrPage) 3 =
+			{if}
+				(L.$.UniEDS_BitmapPath) "BootTest3.png" $+  (C.L.UniEDS_SourceTexture) (M.V.STLoadTex)
+			{endif}
+			(L.L.UniEDS_BootTestCurrPage) 4 =
+			{if}
+				(L.$.UniEDS_BitmapPath) "BootTest4.png" $+  (C.L.UniEDS_SourceTexture) (M.V.STLoadTex)
+			{endif}
+		{endif}
+
+		(C.L.UniEDS_SourceTexture) (M.V.STLock)
+		(C.L.UniEDS_OutputTexture) (M.V.STLock)
+		(M.L.UniEDS_DrawToOutput)
+
+'		When the refresh cursor is set to -1 (basically meaning the refresh cursor is "invalid"), means its done!
+		(L.L.UniEDS_RefreshCursor) -1 =
+		{if}
+			3 (S.L.UniEDS_BootState)
+			0 (S.L.UniEDS_BootTimer)
+		{endif}
+
+		(C.L.UniEDS_SourceTexture) (M.V.STUnlock)
+		(C.L.UniEDS_OutputTexture) (M.V.STUnlock)
+		(C.L.UniEDS_OutputTexture) (M.V.STFilter)
+	{endif}
+'	Hold the boot bitmap for the const defined time, then move to next boot state
+	(L.L.UniEDS_BootState) 3 =
+	{if}
+		(L.S.TimeGap) (L.L.UniEDS_BootTimer) + (S.L.UniEDS_BootTimer) (C.L.UniEDS_BootTestDuration) >=
+		{if}
+			(C.L.UniEDS_BootTestPages) 1 >
+			(C.L.UniEDS_BootTestPages) (L.L.UniEDS_BootTestCurrPage) > &&
+			{if}
+				2 (S.L.UniEDS_BootState)
+				0 (S.L.UniEDS_BootTimer)
+				(L.L.UniEDS_BootTestCurrPage) 1 + (S.L.UniEDS_BootTestCurrPage)
+				0 (S.L.UniEDS_RefreshCursor)
+			{else}
+				4 (S.L.UniEDS_BootState)
+				0 (S.L.UniEDS_BootTimer)
+'				Invalidate the last terminus index to force refresh of the terminus bitmap on the first frame of normal operation
+				-2 (S.L.UniEDS_TerminusIndex_Last) (S.L.UniEDS_Nr_Last)
+			{endif}
+		{endif}
+	{endif}
+{end}
+
+{macro:UniEDS_NormalOperation}
+	(M.L.UniEDS_ReadController)
 
 '******************************+
 '    Terminus-LAWOMatrix
 '******************************+
 	(M.L.UniEDS_LoadFonts)
+	(C.L.UniEDS_FontSet) (S.L.UniEDS_currentFontSet)
 
 'Erster Schritt: Linie erstellen:
 
@@ -627,7 +724,7 @@
 '3.A.4 Bestimmen des numerischen Fonts der Liniennummer (seite):
 
 			(L.L.UniEDS_Font_NumericNarrow1) (S.L.UniEDS_SelectedFont_1) (S.L.UniEDS_SelectedFont_2)
-		(L.L.UniEDS_Font_NumericNarrow1_Height) (S.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_2_Height)
+			(L.L.UniEDS_Font_NumericNarrow1_Height) (S.L.UniEDS_SelectedFont_1_Height) (S.L.UniEDS_SelectedFont_2_Height)
 			(C.L.UniEDS_MaxNrWidth) s3 (S.L.UniEDS_AvailableWidth)
 			0 (S.L.UniEDS_Spacing)
 			(M.L.UniEDS_SelectNumberFont)
@@ -707,59 +804,7 @@
 
 
 'Sound abspielen:
-
-		(L.L.UniEDS_RefreshCursor) 0 =
-		{if}
-			(T.L.ev_LAWOMatrix_Terminus_change)
-		{endif}
-
-		(C.L.UniEDS_isLED) 1 =
-		{if}
-			(M.L.UniEDS_Refresh8192)
-		{else}
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(M.L.UniEDS_PixelRefresh)
-			(C.L.UniEDS_Width) 115 >
-			(C.L.UniEDS_Height) 16 > ||
-			{if}
-				(M.L.UniEDS_PixelRefresh)
-				(M.L.UniEDS_PixelRefresh)
-				(M.L.UniEDS_PixelRefresh)
-				(C.L.UniEDS_Width) 128 >
-				(C.L.UniEDS_Height) 16 > ||
-				{if}
-					(M.L.UniEDS_PixelRefresh)
-					(M.L.UniEDS_PixelRefresh)
-					(C.L.UniEDS_Height) 16 >
-					{if}
-						(M.L.UniEDS_PixelRefresh)
-						(M.L.UniEDS_PixelRefresh)
-						(M.L.UniEDS_PixelRefresh)
-						(M.L.UniEDS_PixelRefresh)
-					{endif}
-				{endif}
-			{endif}
-		{endif}
+		(M.L.UniEDS_DrawToOutput)
 
 
 'Unlocken:
@@ -882,7 +927,7 @@
 		l3 l1 - s5
 	{endif}
 
-	' Keep side padding when there is room, without crossing the region boundary.
+' 	Keep side padding when there is room, without crossing the region boundary.
 	(L.L.UniEDS_Side)
 	{if}
 		l2 1 + (C.L.UniEDS_Height) (L.L.UniEDS_SelectedFont_Displayed_Height) - min 0 max s2
@@ -894,7 +939,7 @@
 	(L.L.UniEDS_SelectedFont_Displayed_Height) l2 + (S.L.UniEDS_SelectedFont_Displayed_Height_Last)
 	
 
-	' Save the upper line before selecting the lower line. Named storage avoids register collisions.
+' 	Save the upper line before selecting the lower line. Named storage avoids register collisions.
 	l0 (S.L.UniEDS_UpperFont)
 	l5 (S.L.UniEDS_UpperX)
 	l7 (S.L.UniEDS_UpperSpacing)
@@ -973,7 +1018,7 @@
 
 
 
-		' Both fonts are selected. Reclaim optional side padding before dropping a line.
+' 		Both fonts are selected. Reclaim optional side padding before dropping a line.
 		(L.L.UniEDS_UpperHeight) (L.L.UniEDS_SelectedFont_Displayed_Height) + (C.L.UniEDS_Height) <=
 		{if}
 			(L.L.UniEDS_UpperY) (C.L.UniEDS_Height) (L.L.UniEDS_UpperHeight) - (L.L.UniEDS_SelectedFont_Displayed_Height) - min 0 max (S.L.UniEDS_UpperY)
@@ -986,7 +1031,7 @@
 		l5 (S.L.UniEDS_LowerX)
 		l7 (S.L.UniEDS_LowerSpacing)
 		l2 (S.L.UniEDS_LowerY)
-		' Draw upper using saved data; no changes to either region origin.
+' 		Draw upper using saved data; no changes to either region origin.
 		(C.L.UniEDS_SourceTexture)
 		(L.L.UniEDS_Xpos) (L.L.UniEDS_UpperX) +
 		(L.L.UniEDS_Ypos) (L.L.UniEDS_UpperY) +
@@ -995,7 +1040,7 @@
 		(L.L.UniEDS_UpperSpacing)
 		(L.$.UniEDS_UpperText)
 		(M.V.STTextOut)
-		' Draw lower only if both bounding boxes fit without overlap.
+' 		Draw lower only if both bounding boxes fit without overlap.
 		(L.L.UniEDS_SelectedFont_Displayed_Height) (L.L.UniEDS_SelectedFont_Displayed_Height_Last) + (C.L.UniEDS_Height) <=
 		{if}
 			(C.L.UniEDS_SourceTexture)
@@ -1479,14 +1524,14 @@
 {end}
 
 {macro:UniEDS_LoadFonts}
-'	Standard fonts:
+'	Mobitec
 	(C.L.UniEDS_FontSet) 0 =
 	{if}
-	'	Use short font for 6x6
+'		Use short font for 6x6
 		"Mobitec 6x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
 		6 (S.L.UniEDS_Font_Short1_Height)
 
-	'	Regular fonts
+'		Regular fonts
 		"Mobitec 7x5" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
 		7 (S.L.UniEDS_Font_Standard1_Height)
 		"Mobitec 7x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
@@ -1500,19 +1545,19 @@
 		"Mobitec 16x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
 		16 (S.L.UniEDS_Font_Full1_Height)
 		
-	'	Bold fonts
+'		Bold fonts
 		"Mobitec 7x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
 		7 (S.L.UniEDS_Font_Bold1_Height)
 		"Mobitec 7x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
 		7 (S.L.UniEDS_Font_Bold2_Height)
 
-	'	Tall font for two-line destinations
+'		Tall font for two-line destinations
 		"Mobitec 9x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
 		9 (S.L.UniEDS_Font_Tall1_Height)
 		"Mobitec 9x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
 		9 (S.L.UniEDS_Font_Tall2_Height)
 
-	'	Numeric fonts
+'		Numeric fonts
 		"Mobitec 13x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
 		13 (S.L.UniEDS_Font_NumericNarrow1_Height)
 		"Mobitec 13x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
@@ -1521,14 +1566,8 @@
 		16 (S.L.UniEDS_Font_Numeric1_Height)
 		"Mobitec 16x10" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
 		16 (S.L.UniEDS_Font_NumericBold1_Height)
-		(C.L.UniEDS_Height) 16 > 
-		{if}
-			"Mobitec 24x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra1)
-		24 (S.L.UniEDS_Font_NumericExtra1_Height)
-			"Mobitec 24x13" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra2)
-		24 (S.L.UniEDS_Font_NumericExtra2_Height)
-		{endif}
 	{endif}
+'	Hanover
 	(C.L.UniEDS_FontSet) 1 =
 	{if}
 '		Use short font for 6x6
@@ -1568,16 +1607,93 @@
 		19 (S.L.UniEDS_Font_Numeric1_Height)
 		"Hanover_1912B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
 		19 (S.L.UniEDS_Font_NumericBold1_Height)
-		(C.L.UniEDS_Height) 19 >
-		{if}
-'			Temp font.
-			"Hanover_1913B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra1)
-			24 (S.L.UniEDS_Font_NumericExtra1_Height)
-			"Hanover_1913B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericExtra2)
-			24 (S.L.UniEDS_Font_NumericExtra2_Height)
 	{endif}
+'	LAWO
+	(C.L.UniEDS_FontSet) 2 =
+	{if}
+	'	Use short font for 6x6
+		"Mobitec 6x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
+		6 (S.L.UniEDS_Font_Short1_Height)
 
+	'	Regular fonts
+		"LAWO 7x4" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
+		7 (S.L.UniEDS_Font_Standard1_Height)
+		"LAWO 7x4" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
+		7 (S.L.UniEDS_Font_Standard2_Height)
+		"LAWO 11x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Medium1)
+		9 (S.L.UniEDS_Font_Medium1_Height)
+		"Mobitec 13x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large1)
+		13 (S.L.UniEDS_Font_Large1_Height)
+		"Mobitec 13x9" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large2)
+		13 (S.L.UniEDS_Font_Large2_Height)
+		"LAWO 16x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
+		16 (S.L.UniEDS_Font_Full1_Height)
+		
+'		Bold fonts
+		"LAWO 7x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
+		7 (S.L.UniEDS_Font_Bold1_Height)
+		"LAWO 7x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
+		7 (S.L.UniEDS_Font_Bold2_Height)
 
+'		Tall font for two-line destinations
+		"Mobitec 9x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
+		9 (S.L.UniEDS_Font_Tall1_Height)
+		"Mobitec 9x8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
+		9 (S.L.UniEDS_Font_Tall2_Height)
+
+'		Numeric fonts
+		"LAWO 16x6" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		16 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"LAWO 16x7" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		16 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"LAWO 16x9 fett" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		16 (S.L.UniEDS_Font_Numeric1_Height)
+		"LAWO 16x9 fett" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		16 (S.L.UniEDS_Font_NumericBold1_Height)
+	{endif}
+'	Gorba (200x24)
+	(C.L.UniEDS_FontSet) 3 = 
+	{if}
+'		Use short font for 6x6
+		"Sobol_Gorba_8_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
+		6 (S.L.UniEDS_Font_Short1_Height)
+
+'		Regular fonts
+		"Sobol_Gorba_8" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
+		8 (S.L.UniEDS_Font_Standard1_Height)
+		"Sobol_Gorba_12_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
+		12 (S.L.UniEDS_Font_Standard2_Height)
+		"Sobol_Gorba_16_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_Medium1)
+		12 (S.L.UniEDS_Font_Medium1_Height)
+		"Sobol_Gorba_16" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large1)
+		16 (S.L.UniEDS_Font_Large1_Height)
+		"Sobol_Gorba_24" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large2)
+		16 (S.L.UniEDS_Font_Large2_Height)
+		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
+		24 (S.L.UniEDS_Font_Full1_Height)
+		
+'		Bold fonts
+		"Sobol_Gorba_12" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
+		12 (S.L.UniEDS_Font_Bold1_Height)
+		"Sobol_Gorba_12" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
+		12 (S.L.UniEDS_Font_Bold2_Height)
+
+'		Tall font for two-line destinations
+		"Sobol_Gorba_16_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
+		16 (S.L.UniEDS_Font_Tall1_Height)
+		"Sobol_Gorba_16" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
+		16 (S.L.UniEDS_Font_Tall2_Height)
+
+'		Numeric fonts
+		"Sobol_Gorba_16_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		16 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"Sobol_Gorba_16" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		16 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		24 (S.L.UniEDS_Font_Numeric1_Height)
+		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		24 (S.L.UniEDS_Font_NumericBold1_Height)
+	{endif}
 {end}
 
 ' Shared number candidate setup: no scratch registers modified.
@@ -1749,17 +1865,36 @@
 
 
 ' Controller adapter: replace this macro for a different controller.
-'{macro:UniEDS_ReadLAWOController}
+
+'	O405 LAWO
+'{macro:UniEDS_ReadController}
 '	(L.L.LAWO_Linie_Complex) (S.L.UniEDS_InputLineComplex)
 '	(L.L.LAWO_Linie_Suffix) (S.L.UniEDS_InputLineSuffix)
 '	(L.L.LAWO_TerminusIndex) (S.L.UniEDS_InputTerminusIndex)
 '{end}
 
-{macro:UniEDS_ReadIBISController}
+'	Any IBIS based controller
+{macro:UniEDS_ReadController}
 	(L.L.IBIS_Linie_Complex) (S.L.UniEDS_InputLineComplex)
 	(L.L.IBIS_Linie_Suffix) (S.L.UniEDS_InputLineSuffix)
 	(L.L.IBIS_TerminusIndex) (S.L.UniEDS_InputTerminusIndex)
 {end}
+
+'	LAWO SICMA controller
+'{macro:UniEDS_ReadController}
+'	(L.L.IBIS_sicma_Linie_Complex) (S.L.UniEDS_InputLineComplex)
+'	(L.L.IBIS_sicma_Linie_Suffix) (S.L.UniEDS_InputLineSuffix)
+'	(L.L.IBIS_sicma_TerminusIndex) (S.L.UniEDS_InputTerminusIndex)
+'{end}
+
+'	Masterswitch EG3 & DERIC+
+'{macro:UniEDS_ReadController}
+'	(L.L.target_index_int) (S.L.UniEDS_InputTerminusIndex)
+'	(L.L.UniEDS_InputTerminusIndex) 5 (M.V.GetTerminusString) $RemoveSpaces (S.$.UniEDS_Nr)
+'	0 (S.L.UniEDS_InputLineComplex) (S.L.UniEDS_InputLineSuffix)
+'{end}
+
+'	Studio Polygon EG3 & DERIC+
 
 '*------------------------------------------------------------------------------------------------------------
 
@@ -1838,15 +1973,84 @@
 
 ' Manufacturer and front resolution specific bitmap directory.
 {macro:UniEDS_SetBitmapPath}
+	(C.L.UniEDS_FontSet) 0 =
+	(C.L.UniEDS_FontSet) 4 = ||
+    {if}
+        "..\..\Anzeigen\UniEDS\Mobitec\"
+    {endif}
     (C.L.UniEDS_FontSet) 1 =
+	(C.L.UniEDS_FontSet) 5 = ||
     {if}
         "..\..\Anzeigen\UniEDS\Hanover\"
-    {else}
-        "..\..\Anzeigen\UniEDS\Mobitec\"
+    {endif}
+	(C.L.UniEDS_FontSet) 2 =
+    {if}
+        "..\..\Anzeigen\UniEDS\LAWO\"
+    {endif}
+	(C.L.UniEDS_FontSet) 3 =
+    {if}
+        "..\..\Anzeigen\UniEDS\Gorba\"
     {endif}
     (C.L.UniEDS_Width) $IntToStr $+
     "x" $+
     (C.L.UniEDS_Height) $IntToStr $+
     "\" $+
     (S.$.UniEDS_BitmapPath)
+{end}
+
+{macro:UniEDS_DrawToOutput}
+		(L.L.UniEDS_RefreshCursor) 0 =
+		{if}
+			(T.L.ev_LAWOMatrix_Terminus_change)
+		{endif}
+
+		(C.L.UniEDS_isLED) 1 =
+		{if}
+			(M.L.UniEDS_Refresh8192)
+		{endif}
+		(C.L.UniEDS_isLED) 0 =
+		{if}
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(M.L.UniEDS_PixelRefresh)
+			(C.L.UniEDS_Width) 115 >
+			(C.L.UniEDS_Height) 16 > ||
+			{if}
+				(M.L.UniEDS_PixelRefresh)
+				(M.L.UniEDS_PixelRefresh)
+				(M.L.UniEDS_PixelRefresh)
+				(C.L.UniEDS_Width) 128 >
+				(C.L.UniEDS_Height) 16 > ||
+				{if}
+					(M.L.UniEDS_PixelRefresh)
+					(M.L.UniEDS_PixelRefresh)
+					(C.L.UniEDS_Height) 16 >
+					{if}
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+						(M.L.UniEDS_PixelRefresh)
+					{endif}
+				{endif}
+			{endif}
+		{endif}
 {end}

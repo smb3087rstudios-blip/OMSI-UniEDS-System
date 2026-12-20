@@ -137,3 +137,10 @@ UniEDS_InputTerminusIndex
 UniEDS_DisplayBaseCode
 UniEDS_use_narrowFonts_L3
 UniEDS_use_narrowFonts_L4
+UniEDS_currentFontSet
+
+UniEDS_BootState
+UniEDS_BootTimer
+UniEDS_HasBooted
+UniEDS_LoadedTestBitmap
+UniEDS_BootTestCurrPage

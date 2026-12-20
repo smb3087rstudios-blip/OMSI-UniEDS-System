@@ -73,3 +73,20 @@ UniEDS_FontSet
 [const]
 UniEDS_isLED
 1
+
+[const]
+UniEDS_BootTestEnabled
+1
+
+[const]
+UniEDS_BootDelay
+1
+
+[const]
+UniEDS_BootTestDuration
+1
+
+Currently supports up to 4 pages to load
+[const]
+UniEDS_BootTestPages
+4
