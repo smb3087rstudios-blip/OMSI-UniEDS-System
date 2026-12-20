@@ -2,7 +2,7 @@
 
 **A modular and configurable electronic destination display system for OMSI 2.**
 
-UniEDS is an extensively modified and refactored destination display system based on the original matrix script by Marcel Kuhnt.
+UniEDS is an extensively modified and refactored destination display system based on the original vollmatrix script by Marcel Kuhnt.
 
 The project aims to provide a universal rendering system capable of simulating destination displays from multiple manufacturers, across different resolutions and display technologies, without requiring a separate rendering script for each configuration.
 
@@ -30,6 +30,7 @@ The project aims to provide a universal rendering system capable of simulating d
 | 126×16 | LAWO / Mobitec |
 | 140×16 | Mobitec |
 | 144×19 | Hanover |
+| 200x26 | Mobitec / Gorba |
 
 Custom resolutions can be configured by modifying the appropriate constfile and model configuration.
 
@@ -88,7 +89,7 @@ For example, destination `00071` can be overridden using `40071`, with additiona
 
 If a UniEDS override is unavailable, the system falls back to the conventional destination entry.
 
-This allows UniEDS, Krüger++, ANNAX and conventional destination systems to coexist within the same HOF file.
+This allows UniEDS, K++ (churaKrueger), ANNAX and conventional destination systems to coexist within the same HOF file.
 
 ## Custom bitmap support
 
@@ -101,9 +102,14 @@ Vehicles/
         ├── Mobitec/
         │   ├── 115x16/
         │   ├── 126x16/
-        │   └── 140x16/
-        └── Hanover/
-            └── 144x19/
+        │   ├── 140x16/
+        │   └── 200x26/
+        ├── Hanover/
+        |   └── 144x19/
+        ├── LAWO/
+        |   └── 126x16/
+        └── Gorba/
+            └── 200x26/
 ```
 
 Bitmaps should follow the configured source texture layout. The recommended universal bitmap canvas is 256×64 pixels.
