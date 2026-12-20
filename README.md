@@ -120,6 +120,8 @@ The bitmap filename is specified in the corresponding HOF bitmap field.
 | `UniEDS_constfile_126x16.txt` | 126×16 configuration |
 | `UniEDS_constfile_140x16.txt` | 140×16 configuration |
 | `UniEDS_constfile_144x19.txt` | 144×19 configuration |
+| `UniEDS_constfile_200x26_Mobitec.txt` | 200x26 Mobitec configuration |
+| `UniEDS_constfile_200x26_Gorba.txt` | 200x26 Gorba configuration |
 
 ## Installation
 
