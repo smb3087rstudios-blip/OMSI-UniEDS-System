@@ -1685,14 +1685,55 @@
 		16 (S.L.UniEDS_Font_Tall2_Height)
 
 '		Numeric fonts
-		"Sobol_Gorba_16_small" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
-		16 (S.L.UniEDS_Font_NumericNarrow1_Height)
-		"Sobol_Gorba_16" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
-		16 (S.L.UniEDS_Font_NumericNarrow2_Height)
-		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		24 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		24 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"Gorba_24px" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
 		24 (S.L.UniEDS_Font_Numeric1_Height)
-		"Sobol_Gorba_24_Numeric" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		"Gorba_24px" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
 		24 (S.L.UniEDS_Font_NumericBold1_Height)
+	{endif}
+'	Hanover (96x16)
+	(C.L.UniEDS_FontSet) 4 =
+	{if}
+'		Short font
+		"Hanover_0505N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Short1)
+		5 (S.L.UniEDS_Font_Short1_Height)
+
+'		Regular fonts
+		"Hanover_0705C1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard1)
+		7 (S.L.UniEDS_Font_Standard1_Height)
+		"Hanover_0705N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Standard2)
+		7 (S.L.UniEDS_Font_Standard2_Height)
+		"Hanover_1107N2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Medium1)
+		11 (S.L.UniEDS_Font_Medium1_Height)
+		"Hanover_1508C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large1)
+		15 (S.L.UniEDS_Font_Large1_Height)
+		"Hanover_1510N2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Large2)
+		15 (S.L.UniEDS_Font_Large2_Height)
+		"Hanover_1608C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Full1)
+		16 (S.L.UniEDS_Font_Full1_Height)
+'		Bold fonts
+		"Hanover_0708B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold1)
+		7 (S.L.UniEDS_Font_Bold1_Height)
+		"Hanover_0808B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Bold2)
+		8 (S.L.UniEDS_Font_Bold2_Height)
+'		Tall font for two-line destinations
+		"Hanover_0908N1E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall1)
+		9 (S.L.UniEDS_Font_Tall1_Height)
+		"Hanover_0908B2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Tall2)
+		9 (S.L.UniEDS_Font_Tall2_Height)
+		
+'		Numeric Fonts
+		"Hanover_1508C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow1)
+		15 (S.L.UniEDS_Font_NumericNarrow1_Height)
+		"Hanover_1608C2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericNarrow2)
+		16 (S.L.UniEDS_Font_NumericNarrow2_Height)
+		"Hanover_1610N2E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_Numeric1)
+		16 (S.L.UniEDS_Font_Numeric1_Height)
+		"Hanover_1613B3E1" (M.V.GetFontIndex) (S.L.UniEDS_Font_NumericBold1)
+		16 (S.L.UniEDS_Font_NumericBold1_Height)
 	{endif}
 {end}
 
@@ -1974,12 +2015,11 @@
 ' Manufacturer and front resolution specific bitmap directory.
 {macro:UniEDS_SetBitmapPath}
 	(C.L.UniEDS_FontSet) 0 =
-	(C.L.UniEDS_FontSet) 4 = ||
     {if}
         "..\..\Anzeigen\UniEDS\Mobitec\"
     {endif}
     (C.L.UniEDS_FontSet) 1 =
-	(C.L.UniEDS_FontSet) 5 = ||
+	(C.L.UniEDS_FontSet) 4 = ||
     {if}
         "..\..\Anzeigen\UniEDS\Hanover\"
     {endif}
